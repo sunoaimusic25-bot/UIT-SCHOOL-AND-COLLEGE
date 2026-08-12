@@ -14,22 +14,37 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Find ZIP
+      - name: Find FIXED ZIP
         run: |
-          ZIP_FILE=$(find . -maxdepth 1 -type f -name "*.zip" | head -n 1)
-          echo "ZIP_FILE=$ZIP_FILE" >> "$GITHUB_ENV"
+          ZIP_FILE="./UIT_Online_App_Firebase_Connected_FIXED.zip"
+
+          if [ ! -f "$ZIP_FILE" ]; then
+            echo "FIXED ZIP not found!"
+            exit 1
+          fi
+
+          echo "Using: $ZIP_FILE"
+          echo "ZIP_FILE=$ZIP_FILE" >> $GITHUB_ENV
 
       - name: Extract project
         run: |
           rm -rf extracted
-          mkdir extracted
+          mkdir -p extracted
           unzip -o "$ZIP_FILE" -d extracted
 
       - name: Find Android project
         run: |
-          PROJECT_DIR=$(dirname "$(find extracted -name settings.gradle.kts -o -name settings.gradle | head -n 1)")
-          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-          echo "Android project: $PROJECT_DIR"
+          SETTINGS_FILE=$(find extracted -type f \( -name "settings.gradle" -o -name "settings.gradle.kts" \) | head -n 1)
+
+          if [ -z "$SETTINGS_FILE" ]; then
+            echo "Android project not found!"
+            find extracted -maxdepth 3 -type f | head -100
+            exit 1
+          fi
+
+          PROJECT_DIR=$(dirname "$SETTINGS_FILE")
+          echo "Project: $PROJECT_DIR"
+          echo "PROJECT_DIR=$PROJECT_DIR" >> $GITHUB_ENV
 
       - name: Setup Java
         uses: actions/setup-java@v5
@@ -49,10 +64,15 @@ jobs:
         with:
           gradle-version: "8.9"
 
+      - name: Check AndroidManifest
+        run: |
+          echo "Checking AndroidManifest.xml..."
+          find "$PROJECT_DIR" -name "AndroidManifest.xml" -print
+
       - name: Build APK
         run: |
           cd "$PROJECT_DIR"
-          gradle assembleDebug --stacktrace
+          gradle assembleDebug --stacktrace --info
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
